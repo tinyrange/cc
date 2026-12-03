@@ -16,11 +16,12 @@ type X86Exit = x86state.Exit
 type RAMRegion = x86state.RAMRegion
 
 const (
-	X86ExitIO       uint32 = 2
-	X86ExitDebug    uint32 = 4
-	X86ExitHLT      uint32 = 5
-	X86ExitMMIO     uint32 = 6
-	X86ExitShutdown uint32 = 8
+	X86ExitIO        uint32 = 2
+	X86ExitDebug     uint32 = 4
+	X86ExitHLT       uint32 = 5
+	X86ExitMMIO      uint32 = 6
+	X86ExitIRQWindow uint32 = 7
+	X86ExitShutdown  uint32 = 8
 )
 
 // X86ReadOnlyFallbackMSRs is an optional machine-owner capability for registers
@@ -67,4 +68,12 @@ type X86 interface {
 	InterruptState() (map[string]uint64, error)
 	Cancel() error
 	Close() error
+}
+
+// X86Board exposes a single CPU with interrupt vectors supplied by an external device model.
+// Calls are serialized with Run. RequestInterruptWindow reports whether injection is ready.
+type X86Board interface {
+	X86
+	RequestInterruptWindow(bool) bool
+	InjectVector(vector byte, nmi bool) error
 }

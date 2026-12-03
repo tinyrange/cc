@@ -141,12 +141,15 @@ func (b *Bootstrap) CreateVCPU(vmfd int, id int) (int, error) {
 }
 
 func (b *Bootstrap) InitVM(vmfd int) error {
-	return b.initVM(vmfd, true)
+	return b.initVM(vmfd, true, true)
 }
 
-func (b *Bootstrap) initVM(vmfd int, pit bool) error {
+func (b *Bootstrap) initVM(vmfd int, irqchip, pit bool) error {
 	if err := setTSSAddr(vmfd, 0xfffbd000); err != nil {
 		return err
+	}
+	if !irqchip {
+		return nil
 	}
 	if err := createIRQChip(vmfd); err != nil && !errors.Is(err, unix.EEXIST) {
 		return err

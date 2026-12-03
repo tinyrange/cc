@@ -98,15 +98,42 @@ func NewVMWithCPUs(cpus int) (*VM, error) { return NewVMWithCPUExecutor(cpus, ni
 // vCPU, including initialization and teardown. The executor remains alive until
 // Close returns. Other callers retain the existing serialized-caller contract.
 func NewVMWithCPUExecutor(cpus int, execute func(int, func() error) error) (*VM, error) {
-	return newVMWithCPUExecutor(cpus, execute, true)
+	return newVMWithCPUExecutor(cpus, execute, true, true)
 }
 
 // NewDirectVM creates a single CPU for a direct handoff without the legacy PIT.
 func NewDirectVM(execute func(int, func() error) error) (*VM, error) {
-	return newVMWithCPUExecutor(1, execute, false)
+	return newVMWithCPUExecutor(1, execute, true, false)
 }
 
-func newVMWithCPUExecutor(cpus int, execute func(int, func() error) error, pit bool) (*VM, error) {
+// NewBoardVM leaves interrupt and timer devices to the board owner.
+func NewBoardVM(execute func(int, func() error) error) (*VM, error) {
+	return newVMWithCPUExecutor(1, execute, false, false)
+}
+
+func (v *VM) RequestInterruptWindow(enable bool) bool {
+	r := (*kvmRunData)(unsafe.Pointer(&v.vcpus[0].run[0]))
+	r.requestInterruptWindow = 0
+	if enable {
+		r.requestInterruptWindow = 1
+	}
+	return r.readyForInterruptInjection != 0
+}
+
+func (v *VM) InjectVector(vector byte, nmi bool) error {
+	const kvmNMI = 0xae9a
+	const kvmInterrupt = 0x4004ae86
+	fd := uintptr(v.vcpus[0].fd)
+	if nmi {
+		_, err := ioctl(fd, kvmNMI, 0)
+		return err
+	}
+	irq := uint32(vector)
+	_, err := ioctl(fd, kvmInterrupt, uintptr(unsafe.Pointer(&irq)))
+	return err
+}
+
+func newVMWithCPUExecutor(cpus int, execute func(int, func() error) error, irqchip, pit bool) (*VM, error) {
 	if cpus <= 0 {
 		cpus = 1
 	}
@@ -118,7 +145,7 @@ func newVMWithCPUExecutor(cpus int, execute func(int, func() error) error, pit b
 	if err != nil {
 		return nil, fmt.Errorf("create vm: %w", err)
 	}
-	if err := k.initVM(vmfd, pit); err != nil {
+	if err := k.initVM(vmfd, irqchip, pit); err != nil {
 		_ = k.CloseVM(vmfd)
 		return nil, fmt.Errorf("init vm: %w", err)
 	}

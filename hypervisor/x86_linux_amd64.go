@@ -225,3 +225,25 @@ func runX86CPU(ctx context.Context, n *kvm.VM, index int, handle func(X86Exit) (
 		}
 	}
 }
+
+func NewX86Board(ctx context.Context) (X86Board, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	thread := newX86Thread()
+	vm, err := kvm.NewBoardVM(func(_ int, fn func() error) error { return thread.call(fn) })
+	if err != nil {
+		thread.close()
+		return nil, err
+	}
+	return &nativeX86Board{nativeX86: &nativeX86{vm: vm, threads: []*x86Thread{thread}}}, nil
+}
+
+type nativeX86Board struct{ *nativeX86 }
+
+func (b *nativeX86Board) RequestInterruptWindow(enable bool) bool {
+	return b.vm.RequestInterruptWindow(enable)
+}
+func (b *nativeX86Board) InjectVector(vector byte, nmi bool) error {
+	return b.threads[0].call(func() error { return b.vm.InjectVector(vector, nmi) })
+}
