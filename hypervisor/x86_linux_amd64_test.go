@@ -342,3 +342,54 @@ func TestX86InitialSyscallRegisters(t *testing.T) {
 		t.Fatalf("general registers changed during MSR setup: %+v, %v", after, err)
 	}
 }
+
+func TestBoardInterruptWindowAndVector(t *testing.T) {
+	if _, err := os.Stat("/dev/kvm"); err != nil {
+		t.Skip("KVM unavailable")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	cpu, err := NewX86Board(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cpu.Close()
+	ram, err := cpu.MapRAM(0, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := cpu.SystemRegisters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seg := x86state.Segment{Limit: 0xffff, S: 1, Type: 3, Present: 1}
+	s.Cs, s.Ds, s.Ss = seg, seg, seg
+	s.Cs.Type = 11
+	s.Cr0 = 0x10
+	s.Idt = x86state.DescriptorTable{Limit: 1023}
+	if err := cpu.SetSystemRegisters(s); err != nil {
+		t.Fatal(err)
+	}
+	// STI, NOP, spin. The board's vector 57h handler writes to port 42h.
+	copy(ram[0x5000:], []byte{0xfb, 0x90, 0xeb, 0xfe})
+	ram[0x57*4+1] = 0x60
+	copy(ram[0x6000:], []byte{0xe6, 0x42, 0xcf})
+	if err := cpu.SetRegisters(x86state.Registers{Rip: 0x5000, Rsp: 0x7000, Rflags: 2}); err != nil {
+		t.Fatal(err)
+	}
+	cpu.RequestInterruptWindow(true)
+	ex, err := cpu.Run(ctx)
+	if err != nil || ex.Reason != X86ExitIRQWindow {
+		t.Fatalf("interrupt window: %+v %v", ex, err)
+	}
+	if !cpu.RequestInterruptWindow(false) {
+		t.Fatal("interrupt window closed")
+	}
+	if err := cpu.InjectVector(0x57, false); err != nil {
+		t.Fatal(err)
+	}
+	ex, err = cpu.Run(ctx)
+	if err != nil || ex.Reason != X86ExitIO || !ex.Write || ex.Port != 0x42 {
+		t.Fatalf("vector delivery: %+v %v", ex, err)
+	}
+}
