@@ -5,7 +5,36 @@ package hypervisor
 import (
 	"context"
 	"io"
+	"sync"
 )
+
+// ARM64Factory creates an in-process ARM64 execution backend.
+type ARM64Factory func(context.Context, ARM64Configuration) (ARM64, error)
+
+var (
+	arm64FactoryMu sync.RWMutex
+	arm64Factory   ARM64Factory
+)
+
+// RegisterARM64Factory registers a fallback ARM64 backend used when native HVF
+// is unavailable (e.g. an in-process r2 ARM64 full-system emulator on Linux/amd64).
+func RegisterARM64Factory(factory ARM64Factory) {
+	arm64FactoryMu.Lock()
+	arm64Factory = factory
+	arm64FactoryMu.Unlock()
+}
+
+func registeredARM64Factory() ARM64Factory {
+	arm64FactoryMu.RLock()
+	f := arm64Factory
+	arm64FactoryMu.RUnlock()
+	return f
+}
+
+// ARM64Available reports whether NewARM64WithConfiguration can create a VM on this host.
+func ARM64Available() bool {
+	return arm64NativeAvailable() || registeredARM64Factory() != nil
+}
 
 type BlockDevice interface {
 	io.ReaderAt

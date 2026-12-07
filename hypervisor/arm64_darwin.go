@@ -16,6 +16,8 @@ type arm64VM struct {
 
 func hostCounterFrequency() uint64
 
+func arm64NativeAvailable() bool { return true }
+
 func NewARM64(ctx context.Context) (ARM64, error) {
 	return NewARM64WithConfiguration(ctx, ARM64Configuration{})
 }
