@@ -3,20 +3,37 @@ package hypervisor
 import (
 	"image"
 
+	"j5.nz/cc/internal/virgl"
 	"j5.nz/cc/internal/virtio"
 )
 
-// VirtioGPU is a 2D scanout on the standard virtio-MMIO transport.
+// VirtioGPU provides scanout for virtio MMIO and PCI transports.
 type VirtioGPU struct {
 	*virtio.GPU
 }
 
 func NewVirtioGPU(address, length uint64, interrupt uint32, width, height int, memory NVMeMemory, irq NVMeIRQ) (*VirtioGPU, error) {
+	return newVirtioGPU(address, length, interrupt, width, height, memory, irq, false)
+}
+
+// NewVirGLGPU adds guest 3D command processing using the native GL renderer.
+func NewVirGLGPU(width, height int, memory NVMeMemory) (*VirtioGPU, error) {
+	return newVirtioGPU(0, 0, 0, width, height, memory, nil, true)
+}
+
+func newVirtioGPU(address, length uint64, interrupt uint32, width, height int, memory NVMeMemory, irq NVMeIRQ, accelerated bool) (*VirtioGPU, error) {
 	screen, err := virtio.NewFramebuffer(width, height)
 	if err != nil {
 		return nil, err
 	}
-	device := virtio.NewGPU(address, length, interrupt, screen)
+	var renderer virtio.GPURenderer
+	if accelerated {
+		renderer, err = virgl.NewHostRenderer()
+		if err != nil {
+			return nil, err
+		}
+	}
+	device := virtio.NewGPUWithRenderer(address, length, interrupt, screen, renderer)
 	device.Attach(memory, irq)
 	return &VirtioGPU{GPU: device}, nil
 }

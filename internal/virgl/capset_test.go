@@ -212,7 +212,7 @@ func TestCapsetV2PublishesBoundedUniformBufferLimits(t *testing.T) {
 	if got := binary.LittleEndian.Uint32(capset[maxUniformBlockSizeOffset:]); got != capsetMaxUniformBlockSize {
 		t.Fatalf("uniform-block size = %d, want %d", got, capsetMaxUniformBlockSize)
 	}
-	if got := string(capset[rendererOffset : rendererOffset+17]); got != "vmsh Darwin VirGL" {
+	if got := string(capset[rendererOffset : rendererOffset+len(capsetRendererName)]); got != capsetRendererName {
 		t.Fatalf("capset v2 renderer = %q", got)
 	}
 	if got := math.Float32frombits(binary.LittleEndian.Uint32(capset[maxAnisotropyOffset:])); got != capsetMaxAnisotropy {

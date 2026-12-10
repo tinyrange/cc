@@ -1,9 +1,10 @@
-//go:build darwin
+//go:build darwin || (linux && (amd64 || arm64))
 
 package virgl
 
 import (
 	"fmt"
+	"sync"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -429,13 +430,20 @@ type hostGL struct {
 	isEnabled                       func(uint32) bool
 }
 
-func loadHostGL() (*hostGL, error) {
-	handle, err := purego.Dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", purego.RTLD_GLOBAL|purego.RTLD_LAZY)
+var loadHostGL = sync.OnceValues(func() (*hostGL, error) {
+	handle, err := purego.Dlopen(hostGLLibrary, purego.RTLD_GLOBAL|purego.RTLD_LAZY)
 	if err != nil {
 		return nil, fmt.Errorf("load OpenGL for VirGL: %w", err)
 	}
 	register := func(destination any, name string) {
-		purego.RegisterLibFunc(destination, handle, name)
+		if err != nil {
+			return
+		}
+		var address uintptr
+		address, err = purego.Dlsym(handle, name)
+		if err == nil {
+			purego.RegisterFunc(destination, address)
+		}
 	}
 	gl := &hostGL{}
 	register(&gl.genTextures, "glGenTextures")
@@ -590,8 +598,12 @@ func loadHostGL() (*hostGL, error) {
 	register(&gl.getError, "glGetError")
 	register(&gl.getFloatv, "glGetFloatv")
 	register(&gl.isEnabled, "glIsEnabled")
+	if err != nil {
+		_ = purego.Dlclose(handle)
+		return nil, fmt.Errorf("resolve VirGL OpenGL entry points: %w", err)
+	}
 	return gl, nil
-}
+})
 
 func (gl *hostGL) compileProgram(vertexSource, fragmentSource string) (uint32, error) {
 	return gl.compileProgramWithTransformFeedback(vertexSource, fragmentSource, nil)

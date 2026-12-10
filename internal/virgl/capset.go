@@ -5,6 +5,8 @@ import (
 	"math"
 )
 
+const capsetRendererName = "CrumbleCracker VirGL"
+
 const (
 	capsetVirGL               = 1
 	capsetVirGL2              = 2
@@ -173,7 +175,7 @@ func buildCapsetV2() []byte {
 			setFormat(readbackFormatsOffset, description.format)
 		}
 	}
-	copy(data[rendererOffset:rendererOffset+64], []byte("vmsh Darwin VirGL"))
+	copy(data[rendererOffset:rendererOffset+64], []byte(capsetRendererName))
 	putFloat(maxAnisotropyOffset, capsetMaxAnisotropy)
 	put(maxShaderSamplersOffset, 16)
 	for _, description := range textureFormatDescriptions {

@@ -151,6 +151,10 @@ func (n *nativeX86) MapRAM(base, size uint64) ([]byte, error) {
 	}
 	return ram, err
 }
+
+// LegacyPITIOAPICPin reports the fixed IRQ0 route of KVM's in-kernel IRQ chip.
+func (*nativeX86) LegacyPITIOAPICPin() byte { return 0 }
+
 func (n *nativeX86) Cancel() error { n.vm.RequestVCPUExit(0); return nil }
 func (n *nativeX86) Run(ctx context.Context) (X86Exit, error) {
 	return n.RunUntil(ctx, nil)

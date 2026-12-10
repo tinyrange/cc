@@ -52,6 +52,7 @@ func (c *nativeX86CPU) SupportedCPUID() ([]x86state.CPUIDEntry, error) {
 }
 func (c *nativeX86CPU) SetIRQ(line uint32, level bool) error       { return c.owner.SetIRQ(line, level) }
 func (c *nativeX86CPU) InterruptState() (map[string]uint64, error) { return c.owner.InterruptState() }
+func (c *nativeX86CPU) LegacyPITIOAPICPin() byte                   { return c.owner.LegacyPITIOAPICPin() }
 
 // SetA20 is a machine-wide operation: all CPU execution must be joined.
 func (c *nativeX86CPU) SetA20(enabled bool) error { return c.owner.SetA20(enabled) }
