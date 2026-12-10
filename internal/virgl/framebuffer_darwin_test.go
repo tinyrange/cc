@@ -166,7 +166,7 @@ func TestDestroyObjectDoesNotDeleteOtherObjectTypesWithSameHandle(t *testing.T) 
 
 func TestProgramCacheEvictsLeastRecentlyUsedProgram(t *testing.T) {
 	var deleted []uint32
-	host := &darwinHost{
+	host := &glHost{
 		gl: &hostGL{
 			deleteProgram: func(program uint32) {
 				deleted = append(deleted, program)

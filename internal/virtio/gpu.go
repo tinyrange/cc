@@ -139,6 +139,50 @@ func (g *GPU) Cursor() *Cursor {
 	return g.cursor
 }
 
+// Command runs a control or cursor request whose descriptors were processed
+// by a separate virtio transport. Cursor requests have no response buffer.
+func (g *GPU) Command(queue uint16, request []byte) []byte {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	response := g.dispatchLocked(request, int(queue))
+	if queue == gpuQueueCursor {
+		return nil
+	}
+	return response
+}
+
+// Features is shared by the MMIO and PCI transports. The renderer is immutable.
+func (g *GPU) Features(selector uint32) uint32 {
+	if selector == 1 {
+		return 1
+	} // VIRTIO_F_VERSION_1
+	if selector == 0 && g.renderer != nil {
+		return 1
+	} // VIRTIO_GPU_F_VIRGL
+	return 0
+}
+
+// Config provides the device configuration independently of MMIO registers.
+func (g *GPU) Config() [64]byte {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var config [64]byte
+	copy(config[:], g.configBytesLocked())
+	return config
+}
+
+func (g *GPU) ClearEvents(mask uint32) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.eventsRead &^= mask
+}
+
+func (g *GPU) Reset() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.resetLocked()
+}
+
 func (g *GPU) Close() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -220,13 +264,7 @@ func (g *GPU) Read(addr uint64, size int) (uint64, error) {
 	case regVendorID:
 		return truncateValue(mmioVendorID, size), nil
 	case regDeviceFeatures:
-		if g.deviceFeatureSel == 1 {
-			return truncateValue(1, size), nil
-		}
-		if g.renderer != nil {
-			return truncateValue(1, size), nil // VIRTIO_GPU_F_VIRGL
-		}
-		return 0, nil
+		return truncateValue(uint64(g.Features(g.deviceFeatureSel)), size), nil
 	case regQueueNumMax:
 		if g.selectedQueueLocked() != nil {
 			return truncateValue(256, size), nil

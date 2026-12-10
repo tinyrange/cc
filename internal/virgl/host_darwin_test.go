@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-func newDarwinTestHost(t *testing.T) *darwinHost {
+func newDarwinTestHost(t *testing.T) *glHost {
 	t.Helper()
-	host, err := newDarwinHost()
+	host, err := newGLHost()
 	if errors.Is(err, errDarwinAcceleratedOpenGLUnavailable) {
 		t.Skip("accelerated OpenGL 4.1 is unavailable")
 	}
